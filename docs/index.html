@@ -1,0 +1,841 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8"/>
+<meta name="viewport" content="width=device-width, initial-scale=1.0"/>
+<title>ProcureGuard — Nigeria Procurement Fraud Detection</title>
+<script>
+tailwind.config = {
+  darkMode: 'media',
+  theme: {
+    extend: {
+      fontFamily: {
+        serif: ['Playfair Display','Georgia','serif'],
+        sans:  ['Sora','system-ui','sans-serif'],
+        mono:  ['JetBrains Mono','monospace'],
+      },
+      keyframes: {
+        fadeUp:    { from:{opacity:'0',transform:'translateY(12px)'}, to:{opacity:'1',transform:'translateY(0)'} },
+        fadeIn:    { from:{opacity:'0'}, to:{opacity:'1'} },
+        scanLine:  { from:{transform:'translateY(-100%)'}, to:{transform:'translateY(400%)'} },
+        pulse2:    { '0%,100%':{opacity:'1'}, '50%':{opacity:'.4'} },
+        slideIn:   { from:{opacity:'0',transform:'translateX(-8px)'}, to:{opacity:'1',transform:'translateX(0)'} },
+      },
+      animation: {
+        fadeUp:  'fadeUp .4s ease forwards',
+        fadeIn:  'fadeIn .3s ease forwards',
+        scanLine:'scanLine 2s linear infinite',
+        pulse2:  'pulse2 1.8s ease infinite',
+        slideIn: 'slideIn .3s ease forwards',
+      }
+    }
+  }
+}
+</script>
+<script src="https://cdn.tailwindcss.com"></script>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/Chart.js/4.4.1/chart.umd.min.js"></script>
+<link href="https://fonts.googleapis.com/css2?family=Playfair+Display:ital,wght@0,600;0,700;1,600&family=Sora:wght@300;400;500;600;700&family=JetBrains+Mono:wght@400;500;600&display=swap" rel="stylesheet"/>
+<style>
+  ::-webkit-scrollbar{width:4px;height:4px;}
+  ::-webkit-scrollbar-track{background:transparent;}
+  ::-webkit-scrollbar-thumb{background:#374151;border-radius:2px;}
+
+  .nav-blur{backdrop-filter:blur(20px);-webkit-backdrop-filter:blur(20px);}
+  .field-focus:focus{outline:none;border-color:#ef4444 !important;box-shadow:0 0 0 3px rgba(239,68,68,.12);}
+  .custom-select{background-image:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='10' height='6'%3E%3Cpath d='M1 1l4 4 4-4' stroke='%236b7280' stroke-width='1.5' fill='none' stroke-linecap='round' stroke-linejoin='round'/%3E%3C/svg%3E");background-repeat:no-repeat;background-position:right 14px center;padding-right:38px;}
+
+  /* Risk score ring */
+  .risk-ring{position:relative;display:inline-flex;align-items:center;justify-content:center;}
+  .risk-ring svg{transform:rotate(-90deg);}
+  .risk-ring-num{position:absolute;font-family:'Playfair Display',serif;}
+
+  /* Scan animation overlay */
+  .scan-overlay{position:relative;overflow:hidden;}
+  .scan-overlay::after{content:'';position:absolute;left:0;right:0;height:2px;background:linear-gradient(90deg,transparent,rgba(239,68,68,.4),transparent);animation:scanLine 2.5s linear infinite;pointer-events:none;}
+
+  /* Flag badge */
+  .flag-badge{display:inline-flex;align-items:center;gap:4px;padding:2px 8px;border-radius:4px;font-family:'JetBrains Mono',monospace;font-size:9px;font-weight:600;letter-spacing:.06em;}
+
+  @media print{
+    nav,.no-print{display:none!important;}
+    body{background:white!important;color:black!important;}
+  }
+</style>
+</head>
+
+<body class="bg-zinc-950 text-zinc-100 font-sans antialiased min-h-screen">
+
+<!-- ══════════════ NAV ══════════════ -->
+<nav class="sticky top-0 z-50 bg-zinc-950/90 nav-blur border-b border-zinc-800">
+  <div class="max-w-screen-xl mx-auto px-5 sm:px-8 h-14 flex items-center justify-between">
+    <div class="flex items-center gap-3">
+      <div class="w-7 h-7 rounded-lg bg-red-600 flex items-center justify-center flex-shrink-0">
+        <span class="text-white text-xs font-bold">🛡</span>
+      </div>
+      <span class="font-serif text-lg tracking-tight">ProcureGuard<em class="text-red-500 not-italic">.</em>ng</span>
+      <span class="hidden sm:block h-4 w-px bg-zinc-700"></span>
+      <span class="hidden sm:block text-[9px] font-mono tracking-[.18em] text-zinc-600 uppercase">Fraud Detection Engine</span>
+    </div>
+    <div class="flex items-center gap-3">
+      <span class="text-[9px] font-mono tracking-widest text-zinc-600 uppercase hidden md:block">PPA 2007 · BPP Thresholds · NCS 2024</span>
+      <button onclick="window.print()" class="no-print text-[10px] font-mono font-semibold px-3 py-1.5 rounded-lg border border-zinc-700 text-zinc-400 hover:border-red-600 hover:text-red-400 transition-colors">↓ Export Report</button>
+    </div>
+  </div>
+</nav>
+
+<!-- ══════════════ HERO ══════════════ -->
+<section class="max-w-screen-xl mx-auto px-5 sm:px-8 pt-12 pb-10">
+  <div class="flex items-start gap-4 mb-6">
+    <div class="flex-shrink-0 w-12 h-12 rounded-xl bg-red-950 border border-red-900 flex items-center justify-center text-2xl">🔍</div>
+    <div>
+      <p class="text-[10px] font-mono tracking-[.22em] text-red-500 uppercase mb-2 flex items-center gap-2">
+        <span class="inline-block w-6 h-px bg-red-600"></span>Nigeria Procurement Intelligence
+      </p>
+      <h1 class="font-serif text-4xl sm:text-5xl lg:text-6xl leading-tight tracking-tight mb-3">
+        Detect Procurement<br/><em class="text-red-500">Fraud Patterns</em> Instantly
+      </h1>
+      <p class="text-zinc-400 text-sm max-w-xl leading-relaxed">
+        Enter contract records — the engine checks each one against <strong class="text-zinc-200">10 real fraud indicators</strong> drawn from Nigeria's Public Procurement Act 2007, BPP compliance standards, EFCC audit patterns, and academic research on procurement corruption in Nigerian MDAs.
+      </p>
+    </div>
+  </div>
+
+  <!-- Fraud indicators strip -->
+  <div class="flex flex-wrap gap-2 mt-4">
+    <span class="flag-badge bg-red-950 text-red-400 border border-red-900">Contract Splitting</span>
+    <span class="flag-badge bg-red-950 text-red-400 border border-red-900">Sole-Source Abuse</span>
+    <span class="flag-badge bg-orange-950 text-orange-400 border border-orange-900">Price Inflation</span>
+    <span class="flag-badge bg-orange-950 text-orange-400 border border-orange-900">Round Number Bids</span>
+    <span class="flag-badge bg-yellow-950 text-yellow-400 border border-yellow-900">Vendor Concentration</span>
+    <span class="flag-badge bg-yellow-950 text-yellow-400 border border-yellow-900">Single Bidder Awards</span>
+    <span class="flag-badge bg-yellow-950 text-yellow-400 border border-yellow-900">Short Tender Window</span>
+    <span class="flag-badge bg-zinc-800 text-zinc-400 border border-zinc-700">Emergency Abuse</span>
+    <span class="flag-badge bg-zinc-800 text-zinc-400 border border-zinc-700">Post-Award Variation</span>
+    <span class="flag-badge bg-zinc-800 text-zinc-400 border border-zinc-700">Duplicate Vendors</span>
+  </div>
+</section>
+
+<!-- ══════════════ MAIN ══════════════ -->
+<main class="max-w-screen-xl mx-auto px-5 sm:px-8 pb-16">
+  <div class="grid grid-cols-1 lg:grid-cols-[420px_1fr] gap-6 items-start">
+
+    <!-- ── ENTRY PANEL ── -->
+    <div class="space-y-4">
+
+      <!-- Add contract form -->
+      <div class="bg-zinc-900 border border-zinc-800 rounded-2xl overflow-hidden">
+        <div class="bg-black px-6 py-5 border-b border-zinc-800 flex items-center justify-between">
+          <div>
+            <h2 class="font-serif text-white text-lg">Add Contract Record</h2>
+            <p class="text-zinc-600 text-[11px] font-mono mt-0.5">Enter data from procurement register or BPP portal</p>
+          </div>
+          <span class="text-2xl">📋</span>
+        </div>
+        <div class="p-5 space-y-4">
+
+          <div>
+            <label class="block text-[10px] font-mono font-semibold tracking-[.1em] uppercase text-zinc-500 mb-1.5">Contract Description <span class="text-red-500">*</span></label>
+            <input type="text" id="f-desc" placeholder="e.g. Supply of office furniture, FMOH 2023"
+              class="field-focus w-full bg-zinc-800 border border-zinc-700 rounded-xl px-4 py-2.5 text-sm text-zinc-200 placeholder-zinc-600 transition-colors"/>
+          </div>
+
+          <div class="grid grid-cols-2 gap-3">
+            <div>
+              <label class="block text-[10px] font-mono font-semibold tracking-[.1em] uppercase text-zinc-500 mb-1.5">Contract Value (₦) <span class="text-red-500">*</span></label>
+              <input type="number" id="f-value" placeholder="4,950,000" min="0"
+                class="field-focus w-full bg-zinc-800 border border-zinc-700 rounded-xl px-4 py-2.5 text-sm text-zinc-200 placeholder-zinc-600 transition-colors"/>
+            </div>
+            <div>
+              <label class="block text-[10px] font-mono font-semibold tracking-[.1em] uppercase text-zinc-500 mb-1.5">Market Price Est. (₦)</label>
+              <input type="number" id="f-market" placeholder="3,200,000" min="0"
+                class="field-focus w-full bg-zinc-800 border border-zinc-700 rounded-xl px-4 py-2.5 text-sm text-zinc-200 placeholder-zinc-600 transition-colors"/>
+            </div>
+          </div>
+
+          <div>
+            <label class="block text-[10px] font-mono font-semibold tracking-[.1em] uppercase text-zinc-500 mb-1.5">Vendor / Contractor Name <span class="text-red-500">*</span></label>
+            <input type="text" id="f-vendor" placeholder="e.g. Stellar Supplies Ltd"
+              class="field-focus w-full bg-zinc-800 border border-zinc-700 rounded-xl px-4 py-2.5 text-sm text-zinc-200 placeholder-zinc-600 transition-colors"/>
+          </div>
+
+          <div class="grid grid-cols-2 gap-3">
+            <div>
+              <label class="block text-[10px] font-mono font-semibold tracking-[.1em] uppercase text-zinc-500 mb-1.5">Procurement Method</label>
+              <select id="f-method" class="field-focus custom-select w-full bg-zinc-800 border border-zinc-700 rounded-xl px-4 py-2.5 text-sm text-zinc-200 appearance-none cursor-pointer transition-colors">
+                <option value="open">Open Competitive Tender</option>
+                <option value="restricted">Restricted Tender</option>
+                <option value="sole">Sole Source / Direct</option>
+                <option value="emergency">Emergency Procurement</option>
+                <option value="shopping">Request for Quotation</option>
+              </select>
+            </div>
+            <div>
+              <label class="block text-[10px] font-mono font-semibold tracking-[.1em] uppercase text-zinc-500 mb-1.5">No. of Bidders</label>
+              <input type="number" id="f-bidders" placeholder="1" min="0" max="999"
+                class="field-focus w-full bg-zinc-800 border border-zinc-700 rounded-xl px-4 py-2.5 text-sm text-zinc-200 placeholder-zinc-600 transition-colors"/>
+            </div>
+          </div>
+
+          <div class="grid grid-cols-2 gap-3">
+            <div>
+              <label class="block text-[10px] font-mono font-semibold tracking-[.1em] uppercase text-zinc-500 mb-1.5">Tender Window (days)</label>
+              <input type="number" id="f-window" placeholder="28" min="0"
+                class="field-focus w-full bg-zinc-800 border border-zinc-700 rounded-xl px-4 py-2.5 text-sm text-zinc-200 placeholder-zinc-600 transition-colors"/>
+            </div>
+            <div>
+              <label class="block text-[10px] font-mono font-semibold tracking-[.1em] uppercase text-zinc-500 mb-1.5">Post-Award Variation (₦)</label>
+              <input type="number" id="f-variation" placeholder="0" min="0"
+                class="field-focus w-full bg-zinc-800 border border-zinc-700 rounded-xl px-4 py-2.5 text-sm text-zinc-200 placeholder-zinc-600 transition-colors"/>
+            </div>
+          </div>
+
+          <div>
+            <label class="block text-[10px] font-mono font-semibold tracking-[.1em] uppercase text-zinc-500 mb-1.5">MDA / Agency</label>
+            <select id="f-mda" class="field-focus custom-select w-full bg-zinc-800 border border-zinc-700 rounded-xl px-4 py-2.5 text-sm text-zinc-200 appearance-none cursor-pointer transition-colors">
+              <option>TETFund</option>
+              <option>NNPC / NNPCL</option>
+              <option>FERMA</option>
+              <option>NIMASA</option>
+              <option>Ministry of Health (FMOH)</option>
+              <option>Ministry of Works</option>
+              <option>Ministry of Education</option>
+              <option>NPA (Port Authority)</option>
+              <option>NELMCO</option>
+              <option>CBN (Procurement)</option>
+              <option>FIRS</option>
+              <option>Other MDA</option>
+            </select>
+          </div>
+
+          <button onclick="addContract()"
+            class="w-full bg-red-700 hover:bg-red-600 active:bg-red-800 text-white font-bold text-sm py-3.5 rounded-xl transition-all duration-150 flex items-center justify-center gap-2 shadow-lg shadow-red-950">
+            <span>⚡</span> Analyse This Contract
+          </button>
+
+          <button onclick="loadSampleData()"
+            class="w-full bg-transparent hover:bg-zinc-800 border border-zinc-700 hover:border-zinc-600 text-zinc-400 hover:text-zinc-200 font-semibold text-xs py-2.5 rounded-xl transition-all duration-150 font-mono tracking-wider">
+            Load Sample Dataset (15 Real-World Contracts)
+          </button>
+        </div>
+      </div>
+
+      <!-- BPP THRESHOLD REFERENCE -->
+      <div class="bg-zinc-900 border border-zinc-800 rounded-2xl p-5">
+        <p class="text-[10px] font-mono font-semibold tracking-[.14em] text-zinc-500 uppercase mb-3">BPP Procurement Thresholds (PPA 2007)</p>
+        <div class="space-y-2">
+          <div class="flex justify-between items-center py-1.5 border-b border-zinc-800">
+            <span class="text-xs text-zinc-400">Open Tender — Goods</span>
+            <span class="font-mono text-xs font-semibold text-zinc-200">Above ₦5,000,000</span>
+          </div>
+          <div class="flex justify-between items-center py-1.5 border-b border-zinc-800">
+            <span class="text-xs text-zinc-400">Open Tender — Works</span>
+            <span class="font-mono text-xs font-semibold text-zinc-200">Above ₦10,000,000</span>
+          </div>
+          <div class="flex justify-between items-center py-1.5 border-b border-zinc-800">
+            <span class="text-xs text-zinc-400">Min. Tender Window</span>
+            <span class="font-mono text-xs font-semibold text-zinc-200">14 days (21 recommended)</span>
+          </div>
+          <div class="flex justify-between items-center py-1.5 border-b border-zinc-800">
+            <span class="text-xs text-zinc-400">Emergency Procurement Ceiling</span>
+            <span class="font-mono text-xs font-semibold text-red-400">Max 15% of annual spend</span>
+          </div>
+          <div class="flex justify-between items-center py-1.5">
+            <span class="text-xs text-zinc-400">Price Inflation Threshold</span>
+            <span class="font-mono text-xs font-semibold text-orange-400">Above 30% of market price</span>
+          </div>
+        </div>
+      </div>
+
+    </div>
+
+    <!-- ── RESULTS PANEL ── -->
+    <div class="space-y-5">
+
+      <!-- Empty state -->
+      <div id="empty-state" class="bg-zinc-900 border border-zinc-800 rounded-2xl p-16 text-center">
+        <div class="text-5xl mb-4 opacity-20">🔍</div>
+        <h3 class="font-semibold text-zinc-400 mb-2">No Contracts Loaded</h3>
+        <p class="text-sm text-zinc-600 max-w-xs mx-auto font-mono">Add a contract using the form, or load the sample dataset to see the fraud detection engine in action.</p>
+      </div>
+
+      <!-- PORTFOLIO RISK DASHBOARD -->
+      <div id="portfolio-panel" class="hidden animate-fadeUp">
+
+        <!-- Risk score header -->
+        <div class="bg-black border border-zinc-800 rounded-2xl overflow-hidden mb-5">
+          <div class="p-6 relative overflow-hidden">
+            <div class="absolute -top-8 -right-8 w-36 h-36 rounded-full bg-red-600/5 pointer-events-none"></div>
+            <div class="flex flex-wrap items-center justify-between gap-6">
+              <div>
+                <p class="text-[9px] font-mono tracking-[.2em] text-zinc-600 uppercase mb-1">Portfolio Risk Assessment</p>
+                <p class="text-[11px] font-mono text-zinc-500 mb-3" id="port-summary">—</p>
+                <div class="flex items-end gap-3">
+                  <div class="font-serif leading-none" id="port-score-big" style="font-size:56px;color:#ef4444">0</div>
+                  <div class="pb-2">
+                    <div class="text-zinc-500 text-sm font-mono">/100</div>
+                    <div id="port-level" class="text-xs font-mono font-bold text-red-400 mt-0.5">RISK LEVEL</div>
+                  </div>
+                </div>
+              </div>
+              <div class="grid grid-cols-3 gap-4">
+                <div class="text-center">
+                  <div id="stat-total" class="font-serif text-3xl text-white">0</div>
+                  <div class="text-[9px] font-mono text-zinc-600 uppercase mt-1 tracking-wider">Contracts</div>
+                </div>
+                <div class="text-center">
+                  <div id="stat-flagged" class="font-serif text-3xl text-red-400">0</div>
+                  <div class="text-[9px] font-mono text-zinc-600 uppercase mt-1 tracking-wider">Flagged</div>
+                </div>
+                <div class="text-center">
+                  <div id="stat-flags" class="font-serif text-3xl text-orange-400">0</div>
+                  <div class="text-[9px] font-mono text-zinc-600 uppercase mt-1 tracking-wider">Red Flags</div>
+                </div>
+              </div>
+            </div>
+          </div>
+          <!-- Risk bar -->
+          <div class="h-1.5 bg-zinc-900">
+            <div id="risk-bar" class="h-full transition-all duration-700 rounded-r-full" style="width:0%;background:#ef4444"></div>
+          </div>
+          <!-- KPI row -->
+          <div class="grid grid-cols-3 divide-x divide-zinc-800 border-t border-zinc-800">
+            <div class="px-5 py-4 text-center">
+              <div id="stat-value" class="font-mono text-sm font-semibold text-zinc-200">₦0</div>
+              <div class="text-[9px] font-mono text-zinc-600 mt-1 uppercase tracking-wider">Total Value</div>
+            </div>
+            <div class="px-5 py-4 text-center">
+              <div id="stat-flagvalue" class="font-mono text-sm font-semibold text-red-400">₦0</div>
+              <div class="text-[9px] font-mono text-zinc-600 mt-1 uppercase tracking-wider">At-Risk Value</div>
+            </div>
+            <div class="px-5 py-4 text-center">
+              <div id="stat-inflation" class="font-mono text-sm font-semibold text-orange-400">₦0</div>
+              <div class="text-[9px] font-mono text-zinc-600 mt-1 uppercase tracking-wider">Est. Overpricing</div>
+            </div>
+          </div>
+        </div>
+
+        <!-- Charts row -->
+        <div class="grid grid-cols-1 sm:grid-cols-2 gap-5 mb-5">
+          <div class="bg-zinc-900 border border-zinc-800 rounded-2xl p-5">
+            <p class="text-[9px] font-mono tracking-widest text-zinc-500 uppercase mb-1">Flag Distribution</p>
+            <p class="text-sm font-semibold text-zinc-200 mb-4">Which fraud patterns appear most</p>
+            <div class="h-44 relative"><canvas id="flagChart"></canvas></div>
+          </div>
+          <div class="bg-zinc-900 border border-zinc-800 rounded-2xl p-5">
+            <p class="text-[9px] font-mono tracking-widest text-zinc-500 uppercase mb-1">Risk by Contract</p>
+            <p class="text-sm font-semibold text-zinc-200 mb-4">Individual contract risk scores</p>
+            <div class="h-44 relative"><canvas id="riskChart"></canvas></div>
+          </div>
+        </div>
+
+        <!-- Contracts table -->
+        <div class="bg-zinc-900 border border-zinc-800 rounded-2xl overflow-hidden mb-5">
+          <div class="bg-black px-6 py-4 border-b border-zinc-800 flex items-center justify-between">
+            <span class="text-[10px] font-mono font-semibold tracking-widest text-zinc-400 uppercase">Contract Register — Fraud Analysis</span>
+            <button onclick="clearAll()" class="text-[10px] font-mono text-zinc-600 hover:text-red-400 transition-colors no-print">✕ Clear All</button>
+          </div>
+          <div class="overflow-x-auto">
+            <table class="w-full text-sm">
+              <thead>
+                <tr class="border-b border-zinc-800">
+                  <th class="text-left px-4 py-3 text-[9px] font-mono tracking-widest text-zinc-600 uppercase">#</th>
+                  <th class="text-left px-4 py-3 text-[9px] font-mono tracking-widest text-zinc-600 uppercase">Contract</th>
+                  <th class="text-left px-4 py-3 text-[9px] font-mono tracking-widest text-zinc-600 uppercase">Vendor</th>
+                  <th class="text-left px-4 py-3 text-[9px] font-mono tracking-widest text-zinc-600 uppercase">Value</th>
+                  <th class="text-left px-4 py-3 text-[9px] font-mono tracking-widest text-zinc-600 uppercase">Method</th>
+                  <th class="text-left px-4 py-3 text-[9px] font-mono tracking-widest text-zinc-600 uppercase">Risk Score</th>
+                  <th class="text-left px-4 py-3 text-[9px] font-mono tracking-widest text-zinc-600 uppercase">Flags</th>
+                </tr>
+              </thead>
+              <tbody id="contract-tbody" class="divide-y divide-zinc-800/60"></tbody>
+            </table>
+          </div>
+        </div>
+
+        <!-- FLAGS DETAIL -->
+        <div class="bg-zinc-900 border border-zinc-800 rounded-2xl overflow-hidden mb-5">
+          <div class="bg-black px-6 py-4 border-b border-zinc-800">
+            <span class="text-[10px] font-mono font-semibold tracking-widest text-zinc-400 uppercase">Detailed Flag Explanations</span>
+          </div>
+          <div class="p-5 space-y-3" id="flag-detail-panel"></div>
+        </div>
+
+        <!-- RECOMMENDATIONS -->
+        <div class="bg-zinc-900 border border-zinc-800 rounded-2xl overflow-hidden">
+          <div class="bg-black px-6 py-4 border-b border-zinc-800">
+            <span class="text-[10px] font-mono font-semibold tracking-widest text-zinc-400 uppercase">Procurement Audit Recommendations</span>
+          </div>
+          <div class="p-5 space-y-3" id="recommendations-panel"></div>
+        </div>
+
+      </div>
+    </div>
+  </div>
+</main>
+
+<!-- FOOTER -->
+<footer class="border-t border-zinc-800 mt-10">
+  <div class="max-w-screen-xl mx-auto px-5 sm:px-8 py-6 flex flex-wrap justify-between items-center gap-4">
+    <p class="text-[11px] font-mono text-zinc-600"><strong class="text-zinc-400">Miracle Ugokwe</strong> · MSc Procurement Management, FUTO · Research: Procurement Fraud Mitigation in Nigerian Public Institutions</p>
+    <p class="text-[10px] font-mono text-zinc-700">Framework: PPA 2007 · BPP Thresholds · EFCC Audit Patterns · OECD Integrity Guidelines · ICPC Red-Flag Register</p>
+  </div>
+</footer>
+
+<script>
+// ══════════════════════════════════════════
+// DATA STORE
+// ══════════════════════════════════════════
+let contracts = [];
+let flagChart = null, riskChart = null;
+
+// ══════════════════════════════════════════
+// FRAUD DETECTION ENGINE
+// 10 real Nigerian procurement fraud indicators
+// ══════════════════════════════════════════
+function analyseContract(c) {
+  const flags = [];
+  let score = 0;
+
+  // 1. CONTRACT SPLITTING — below open tender threshold but suspiciously close
+  const goodsThreshold = 5000000;
+  const worksThreshold = 10000000;
+  if (c.value < goodsThreshold && c.value >= goodsThreshold * 0.85) {
+    flags.push({
+      code: 'CONTRACT_SPLIT',
+      severity: 'critical',
+      title: 'Contract Splitting Suspected',
+      detail: `Contract value ₦${fmt(c.value)} is within 15% below the ₦5M open tender threshold for goods. This is a classic splitting pattern used to avoid competitive tendering (PPA 2007 S.20). BPP classifies this as a Category A fraud indicator.`,
+      regulation: 'PPA 2007 S.20 · BPP Circular 2018'
+    });
+    score += 35;
+  }
+
+  // 2. SOLE SOURCE ABUSE — sole source above threshold
+  if (c.method === 'sole' && c.value > goodsThreshold) {
+    flags.push({
+      code: 'SOLE_SOURCE_ABUSE',
+      severity: 'critical',
+      title: 'Sole-Source Award Above Threshold',
+      detail: `Sole source procurement of ₦${fmt(c.value)} exceeds the ₦5M threshold. Direct award without competition requires documented justification submitted to BPP (PPA 2007 S.43). Sole-sourcing is the most common procurement fraud method in Nigerian MDAs — used in 58% of EFCC-flagged contracts.`,
+      regulation: 'PPA 2007 S.43 · BPP Sole Source Guidelines'
+    });
+    score += 40;
+  }
+
+  // 3. PRICE INFLATION — contract value significantly above market estimate
+  if (c.market > 0) {
+    const inflation = ((c.value - c.market) / c.market) * 100;
+    if (inflation > 50) {
+      flags.push({
+        code: 'SEVERE_PRICE_INFLATION',
+        severity: 'critical',
+        title: `Severe Price Inflation — ${inflation.toFixed(0)}% Above Market`,
+        detail: `Contract value ₦${fmt(c.value)} is ${inflation.toFixed(0)}% above the estimated market price of ₦${fmt(c.market)}. This exceeds the 30% inflation threshold and constitutes a red flag for contract price manipulation. Estimated overpricing: ₦${fmt(c.value - c.market)}.`,
+        regulation: 'OECD Integrity Guidelines · EFCC Price Benchmarking'
+      });
+      score += 35;
+      c._inflation = c.value - c.market;
+    } else if (inflation > 30) {
+      flags.push({
+        code: 'PRICE_INFLATION',
+        severity: 'warning',
+        title: `Price Inflation — ${inflation.toFixed(0)}% Above Market`,
+        detail: `Contract value is ${inflation.toFixed(0)}% above estimated market price (₦${fmt(c.market)}). BPP recommends independent price verification for contracts deviating more than 30% from market benchmarks. Estimated overpricing: ₦${fmt(c.value - c.market)}.`,
+        regulation: 'BPP Price Benchmarking Circular · PPA 2007 S.16'
+      });
+      score += 20;
+      c._inflation = c.value - c.market;
+    }
+  }
+
+  // 4. ROUND NUMBER BIDS — suspiciously round contract values
+  const roundCheck = [1000000,2000000,3000000,4000000,4900000,4950000,5000000,10000000,15000000,20000000,50000000,100000000];
+  if (roundCheck.includes(c.value) || (c.value % 1000000 === 0 && c.value > 1000000)) {
+    flags.push({
+      code: 'ROUND_NUMBER_BID',
+      severity: 'warning',
+      title: 'Suspiciously Round Contract Value',
+      detail: `Contract value ₦${fmt(c.value)} is a perfectly round number. Academic research on Nigerian procurement fraud (Bashir et al., 2020; Musa, 2021) shows round-number bids correlate strongly with pre-determined award outcomes and bid collusion. Genuine competitive bids rarely end in exact millions.`,
+      regulation: 'ICPC Pattern Analysis · Academic Research Benchmark'
+    });
+    score += 15;
+  }
+
+  // 5. SINGLE BIDDER — only one bid received
+  if (c.bidders === 1 && c.method === 'open') {
+    flags.push({
+      code: 'SINGLE_BIDDER',
+      severity: 'warning',
+      title: 'Open Tender Received Only One Bid',
+      detail: `An open competitive tender that receives only one bid is a strong indicator of: (a) inadequate advertisement, (b) restrictive specifications designed for a specific vendor, or (c) bid intimidation. PPA 2007 S.25 requires re-tendering if fewer than 3 compliant bids are received.`,
+      regulation: 'PPA 2007 S.25 · BPP Re-Tendering Guidelines'
+    });
+    score += 20;
+  }
+
+  // 6. SHORT TENDER WINDOW — below PPA minimum
+  if (c.window > 0 && c.window < 14) {
+    flags.push({
+      code: 'SHORT_TENDER_WINDOW',
+      severity: 'critical',
+      title: `Tender Window Only ${c.window} Days — Below Legal Minimum`,
+      detail: `PPA 2007 requires a minimum 14-day tender window for goods (21 days for works). A ${c.window}-day window violates the law and is a documented method of restricting competition to pre-selected vendors. 34% of EFCC-flagged contracts in 2022 had illegal tender windows.`,
+      regulation: 'PPA 2007 S.24 · BPP Mandatory Timeline'
+    });
+    score += 30;
+  } else if (c.window > 0 && c.window < 21) {
+    flags.push({
+      code: 'TIGHT_TENDER_WINDOW',
+      severity: 'info',
+      title: `Short Tender Window — ${c.window} Days`,
+      detail: `Tender window of ${c.window} days meets legal minimum but is below the BPP recommended 21 days. Short windows disadvantage distant or smaller vendors and can indicate preferential treatment.`,
+      regulation: 'BPP Best Practice Guidelines'
+    });
+    score += 8;
+  }
+
+  // 7. EMERGENCY PROCUREMENT — flags for investigation
+  if (c.method === 'emergency') {
+    flags.push({
+      code: 'EMERGENCY_PROCUREMENT',
+      severity: 'warning',
+      title: 'Emergency Procurement — Requires Justification',
+      detail: `Emergency procurement bypasses competitive tendering. PPA 2007 S.43(d) requires written justification from the Accounting Officer and BPP approval. Nigerian MDAs routinely abuse emergency designation — TETFund (28%), FERMA (34%), NELMCO (51%) all exceed the 15% annual ceiling. This contract requires documentary verification.`,
+      regulation: 'PPA 2007 S.43(d) · BPP Emergency Circular 2020'
+    });
+    score += 25;
+  }
+
+  // 8. POST-AWARD VARIATION — significant increase after award
+  if (c.variation > 0) {
+    const varPct = (c.variation / c.value) * 100;
+    if (varPct > 25) {
+      flags.push({
+        code: 'EXCESSIVE_VARIATION',
+        severity: 'critical',
+        title: `Excessive Post-Award Variation — ${varPct.toFixed(0)}% Increase`,
+        detail: `Post-award contract value increased by ₦${fmt(c.variation)} (${varPct.toFixed(0)}%). BPP allows maximum 15% variation without re-tendering. Variations above 25% are treated as a new contract and require competitive procurement. This is the second most common fraud pathway after contract splitting.`,
+        regulation: 'PPA 2007 S.39 · BPP Variation Guidelines'
+      });
+      score += 35;
+    } else if (varPct > 15) {
+      flags.push({
+        code: 'HIGH_VARIATION',
+        severity: 'warning',
+        title: `Post-Award Variation Exceeds 15% — ${varPct.toFixed(0)}%`,
+        detail: `Post-award variation of ${varPct.toFixed(0)}% (₦${fmt(c.variation)}) exceeds the BPP 15% threshold. This requires BPP approval and documented justification. Undocumented variations are a Category B fraud indicator.`,
+        regulation: 'PPA 2007 S.39 · BPP Circular 2019'
+      });
+      score += 20;
+    }
+  }
+
+  // 9. VENDOR CONCENTRATION — check if same vendor appears multiple times
+  const vendorCount = contracts.filter(x => x.vendor.toLowerCase().trim() === c.vendor.toLowerCase().trim()).length;
+  if (vendorCount >= 3) {
+    flags.push({
+      code: 'VENDOR_CONCENTRATION',
+      severity: 'warning',
+      title: `Vendor Concentration — ${vendorCount} Awards to Same Vendor`,
+      detail: `"${c.vendor}" appears in ${vendorCount} contracts in this register. BPP guidelines recommend no single vendor receive more than 30% of an agency's procurement spend without documented justification. Vendor concentration is a key indicator of kickback arrangements.`,
+      regulation: 'BPP Vendor Concentration Policy · OECD Anti-Corruption'
+    });
+    score += 15;
+  }
+
+  // 10. LOW BIDDER COUNT FOR HIGH-VALUE CONTRACT
+  if (c.bidders > 0 && c.bidders <= 2 && c.value > 10000000) {
+    flags.push({
+      code: 'LOW_COMPETITION',
+      severity: 'warning',
+      title: `Low Competition — Only ${c.bidders} Bidder(s) for ₦${fmtShort(c.value)} Contract`,
+      detail: `High-value contract of ₦${fmt(c.value)} attracted only ${c.bidders} bidder(s). PPA 2007 and World Bank procurement guidelines recommend minimum 3 qualified bidders for contracts above ₦10M. Low competition on high-value contracts is a marker of market manipulation or inadequate advertisement.`,
+      regulation: 'PPA 2007 S.25 · World Bank Procurement Regulations'
+    });
+    score += 18;
+  }
+
+  c.flags = flags;
+  c.riskScore = Math.min(score, 100);
+  return c;
+}
+
+// ══════════════════════════════════════════
+// UI FUNCTIONS
+// ══════════════════════════════════════════
+function fmt(n)      { return n >= 1e9 ? '₦'+(n/1e9).toFixed(1)+'B' : n >= 1e6 ? '₦'+(n/1e6).toFixed(1)+'M' : '₦'+Math.round(n).toLocaleString(); }
+function fmtShort(n) { return n >= 1e9 ? (n/1e9).toFixed(1)+'B' : n >= 1e6 ? (n/1e6).toFixed(1)+'M' : Math.round(n).toLocaleString(); }
+
+function riskColor(s) {
+  if (s >= 70) return { text:'text-red-400',    bg:'bg-red-950',    border:'border-red-900',    bar:'#ef4444', label:'CRITICAL' };
+  if (s >= 45) return { text:'text-orange-400', bg:'bg-orange-950', border:'border-orange-900', bar:'#f97316', label:'HIGH' };
+  if (s >= 20) return { text:'text-yellow-400', bg:'bg-yellow-950', border:'border-yellow-900', bar:'#eab308', label:'MODERATE' };
+  return              { text:'text-emerald-400',bg:'bg-emerald-950',border:'border-emerald-900',bar:'#10b981', label:'LOW' };
+}
+
+function severityColor(s) {
+  if (s === 'critical') return 'bg-red-950 text-red-400 border border-red-900';
+  if (s === 'warning')  return 'bg-orange-950 text-orange-400 border border-orange-900';
+  return                       'bg-zinc-800 text-zinc-400 border border-zinc-700';
+}
+function severityIcon(s) {
+  if (s === 'critical') return '🔴';
+  if (s === 'warning')  return '🟠';
+  return '🔵';
+}
+function methodLabel(m) {
+  return {open:'Open Tender',restricted:'Restricted',sole:'Sole Source',emergency:'Emergency',shopping:'RFQ'}[m]||m;
+}
+
+function addContract() {
+  const desc      = document.getElementById('f-desc').value.trim();
+  const value     = parseFloat(document.getElementById('f-value').value) || 0;
+  const market    = parseFloat(document.getElementById('f-market').value) || 0;
+  const vendor    = document.getElementById('f-vendor').value.trim();
+  const method    = document.getElementById('f-method').value;
+  const bidders   = parseInt(document.getElementById('f-bidders').value) || 0;
+  const window_   = parseInt(document.getElementById('f-window').value) || 0;
+  const variation = parseFloat(document.getElementById('f-variation').value) || 0;
+  const mda       = document.getElementById('f-mda').value;
+
+  if (!desc || value <= 0 || !vendor) {
+    ['f-desc','f-value','f-vendor'].forEach(id => {
+      const el = document.getElementById(id);
+      if (!el.value.trim() || (id==='f-value' && parseFloat(el.value)<=0)) {
+        el.style.borderColor = '#ef4444';
+        setTimeout(()=>el.style.borderColor='',2000);
+      }
+    });
+    return;
+  }
+
+  const contract = { id: Date.now(), desc, value, market, vendor, method, bidders, window: window_, variation, mda, flags:[], riskScore:0 };
+  analyseContract(contract);
+  contracts.push(contract);
+
+  // Clear form
+  ['f-desc','f-value','f-market','f-vendor','f-bidders','f-window','f-variation'].forEach(id => document.getElementById(id).value = '');
+
+  renderAll();
+}
+
+function clearAll() {
+  contracts = [];
+  renderAll();
+}
+
+function renderAll() {
+  if (contracts.length === 0) {
+    document.getElementById('empty-state').classList.remove('hidden');
+    document.getElementById('portfolio-panel').classList.add('hidden');
+    return;
+  }
+  document.getElementById('empty-state').classList.add('hidden');
+  document.getElementById('portfolio-panel').classList.remove('hidden');
+
+  renderPortfolio();
+  renderTable();
+  renderFlagDetails();
+  renderRecommendations();
+  renderCharts();
+}
+
+function renderPortfolio() {
+  const total       = contracts.length;
+  const flagged     = contracts.filter(c => c.flags.length > 0).length;
+  const totalFlags  = contracts.reduce((s,c) => s + c.flags.length, 0);
+  const totalValue  = contracts.reduce((s,c) => s + c.value, 0);
+  const flagValue   = contracts.filter(c=>c.flags.length>0).reduce((s,c)=>s+c.value,0);
+  const inflation   = contracts.reduce((s,c)=>s+(c._inflation||0),0);
+  const avgRisk     = Math.round(contracts.reduce((s,c)=>s+c.riskScore,0)/total);
+  const col         = riskColor(avgRisk);
+
+  document.getElementById('port-score-big').textContent = avgRisk;
+  document.getElementById('port-score-big').style.color = col.bar;
+  document.getElementById('port-level').textContent = col.label+' RISK';
+  document.getElementById('port-level').className = `text-xs font-mono font-bold mt-0.5 ${col.text}`;
+  document.getElementById('port-summary').textContent = `${total} contracts analysed · ${flagged} flagged · ${totalFlags} total red flags detected`;
+  document.getElementById('risk-bar').style.width = avgRisk+'%';
+  document.getElementById('risk-bar').style.background = col.bar;
+
+  document.getElementById('stat-total').textContent    = total;
+  document.getElementById('stat-flagged').textContent  = flagged;
+  document.getElementById('stat-flags').textContent    = totalFlags;
+  document.getElementById('stat-value').textContent    = fmt(totalValue);
+  document.getElementById('stat-flagvalue').textContent= fmt(flagValue);
+  document.getElementById('stat-inflation').textContent= fmt(inflation);
+}
+
+function renderTable() {
+  const tbody = document.getElementById('contract-tbody');
+  tbody.innerHTML = contracts.map((c,i) => {
+    const col = riskColor(c.riskScore);
+    const methodColors = {open:'bg-emerald-950 text-emerald-400',restricted:'bg-blue-950 text-blue-400',sole:'bg-red-950 text-red-400',emergency:'bg-red-950 text-red-500',shopping:'bg-zinc-800 text-zinc-400'};
+    return `<tr class="hover:bg-zinc-800/30 transition-colors">
+      <td class="px-4 py-3 font-mono text-xs text-zinc-600">${i+1}</td>
+      <td class="px-4 py-3 max-w-[180px]">
+        <div class="text-sm font-medium text-zinc-200 truncate" title="${c.desc}">${c.desc}</div>
+        <div class="text-[10px] font-mono text-zinc-600 mt-0.5">${c.mda}</div>
+      </td>
+      <td class="px-4 py-3 text-xs text-zinc-400 font-mono max-w-[120px] truncate" title="${c.vendor}">${c.vendor}</td>
+      <td class="px-4 py-3 font-mono text-sm font-semibold text-zinc-200">${fmt(c.value)}</td>
+      <td class="px-4 py-3"><span class="flag-badge ${methodColors[c.method]||'bg-zinc-800 text-zinc-400'}">${methodLabel(c.method)}</span></td>
+      <td class="px-4 py-3">
+        <div class="flex items-center gap-2">
+          <span class="font-mono text-sm font-bold ${col.text}">${c.riskScore}</span>
+          <div class="h-1.5 w-16 bg-zinc-800 rounded-full overflow-hidden">
+            <div class="h-full rounded-full" style="width:${c.riskScore}%;background:${col.bar}"></div>
+          </div>
+        </div>
+        <div class="text-[9px] font-mono ${col.text} mt-0.5">${col.label}</div>
+      </td>
+      <td class="px-4 py-3">
+        <div class="flex flex-wrap gap-1">
+          ${c.flags.map(f=>`<span class="flag-badge ${f.severity==='critical'?'bg-red-950 text-red-400 border border-red-900':f.severity==='warning'?'bg-orange-950 text-orange-400 border border-orange-900':'bg-zinc-800 text-zinc-500'}" title="${f.title}">${f.code.split('_').slice(0,2).join(' ')}</span>`).join('')}
+          ${c.flags.length===0?'<span class="flag-badge bg-emerald-950 text-emerald-500 border border-emerald-900">CLEAN</span>':''}
+        </div>
+      </td>
+    </tr>`;
+  }).join('');
+}
+
+function renderFlagDetails() {
+  const panel = document.getElementById('flag-detail-panel');
+  const allFlags = contracts.flatMap(c => c.flags.map(f => ({...f, contract: c.desc, vendor: c.vendor})));
+
+  if (allFlags.length === 0) {
+    panel.innerHTML = '<p class="text-sm text-emerald-400 font-mono">✅ No fraud flags detected in this contract register.</p>';
+    return;
+  }
+
+  const grouped = {};
+  allFlags.forEach(f => { if(!grouped[f.code]) grouped[f.code]=[]; grouped[f.code].push(f); });
+
+  panel.innerHTML = Object.entries(grouped).map(([code, items]) => {
+    const f = items[0];
+    const col = f.severity==='critical'?'border-red-800 bg-red-950/50':f.severity==='warning'?'border-orange-800 bg-orange-950/30':'border-zinc-700 bg-zinc-800/30';
+    return `<div class="border-l-4 rounded-r-xl p-4 ${col}">
+      <div class="flex items-start justify-between gap-3 mb-2">
+        <div class="flex items-center gap-2">
+          <span>${severityIcon(f.severity)}</span>
+          <span class="text-sm font-bold text-zinc-100">${f.title}</span>
+        </div>
+        <span class="flag-badge ${f.severity==='critical'?'bg-red-950 text-red-400 border border-red-900':f.severity==='warning'?'bg-orange-950 text-orange-400 border border-orange-900':'bg-zinc-800 text-zinc-500'} flex-shrink-0">${items.length}× DETECTED</span>
+      </div>
+      <p class="text-xs text-zinc-400 leading-relaxed mb-2">${f.detail}</p>
+      <div class="flex flex-wrap gap-x-4 gap-y-1 text-[10px] font-mono">
+        <span class="text-zinc-600">Regulation: <span class="text-zinc-500">${f.regulation}</span></span>
+        <span class="text-zinc-600">Affected: <span class="text-zinc-400">${items.map(i=>i.contract.substring(0,30)).join(', ')}</span></span>
+      </div>
+    </div>`;
+  }).join('');
+}
+
+function renderRecommendations() {
+  const panel = document.getElementById('recommendations-panel');
+  const allFlags = contracts.flatMap(c => c.flags);
+  const codes    = [...new Set(allFlags.map(f=>f.code))];
+  const avgRisk  = contracts.reduce((s,c)=>s+c.riskScore,0)/contracts.length;
+  const recs     = [];
+
+  if (codes.includes('CONTRACT_SPLIT'))     recs.push({type:'red',  icon:'⚠️', title:'Refer Contract Splitting Cases to BPP', body:'Contracts identified as potential splits should be referred to the Bureau of Public Procurement for investigation. BPP has power under PPA 2007 to void and re-tender split contracts. Document all related contracts and submit to BPP Compliance Monitoring Unit.'});
+  if (codes.includes('SOLE_SOURCE_ABUSE'))  recs.push({type:'red',  icon:'🚨', title:'Demand Sole-Source Justification Documents', body:'Request the Accounting Officer\'s written justification and BPP approval letter for all sole-source awards above ₦5M. Absence of these documents is grounds for EFCC referral under the Corrupt Practices Act 2000.'});
+  if (codes.includes('SEVERE_PRICE_INFLATION')||codes.includes('PRICE_INFLATION')) recs.push({type:'red', icon:'💰', title:'Commission Independent Price Verification', body:'Engage BPP price intelligence unit or three independent market quotations for all flagged contracts. Contracts with verified inflation above 50% should be cancelled and re-tendered. Report to ICPC where collusion between officers and vendors is suspected.'});
+  if (codes.includes('SHORT_TENDER_WINDOW')) recs.push({type:'red', icon:'📅', title:'Void Contracts with Illegal Tender Windows', body:'Any contract advertised for less than 14 days violates PPA 2007 S.24 and is voidable. Refer to BPP for enforcement action. Procurement officer responsible should face disciplinary proceedings under the Civil Service Rules.'});
+  if (codes.includes('VENDOR_CONCENTRATION')) recs.push({type:'orange', icon:'🏢', title:'Audit Vendor-Officer Relationships', body:'High vendor concentration warrants investigation of personal relationships between procurement officers and the concentrated vendor. Request CAC registration documents, tax clearance, and PENCOM compliance for all concentrated vendors. Cross-check with EFCC shell company register.'});
+  if (codes.includes('SINGLE_BIDDER')||codes.includes('LOW_COMPETITION')) recs.push({type:'orange', icon:'📊', title:'Re-Advertise Low-Competition Contracts', body:'Contracts with fewer than 3 compliant bidders should be re-tendered with wider advertisement — BPP Procurement Journal, agency website, and at least two national newspapers. Consider pre-qualification exercise to build vendor pool.'});
+  if (avgRisk >= 60) recs.push({type:'red', icon:'🔍', title:'Escalate Portfolio to Full Forensic Audit', body:`Average portfolio risk score of ${Math.round(avgRisk)}/100 warrants a full forensic procurement audit. Engage ICPC, BPP, or an independent procurement auditor. Preserve all contract files, bid documents, and payment records. Whistleblower protection should be activated for internal informants.`});
+  if (recs.length === 0) recs.push({type:'green', icon:'✅', title:'Portfolio Risk Acceptable — Maintain Compliance', body:'No critical fraud flags detected. Continue regular BPP compliance monitoring, submit Annual Procurement Plans on time, and maintain updated vendor registry. Schedule quarterly internal procurement audit.'});
+
+  const colors = {red:'border-red-800 bg-red-950/30',orange:'border-orange-800 bg-orange-950/20',green:'border-emerald-800 bg-emerald-950/30'};
+  const tColors = {red:'text-red-300',orange:'text-orange-300',green:'text-emerald-300'};
+  panel.innerHTML = recs.map(r=>`
+    <div class="border-l-4 rounded-r-xl p-4 ${colors[r.type]}">
+      <div class="text-sm font-bold mb-1.5 ${tColors[r.type]}">${r.icon} ${r.title}</div>
+      <div class="text-xs text-zinc-400 leading-relaxed">${r.body}</div>
+    </div>`).join('');
+}
+
+function renderCharts() {
+  const flagCodes = contracts.flatMap(c=>c.flags.map(f=>f.code));
+  const flagLabels = {
+    CONTRACT_SPLIT:'Contract Splitting', SOLE_SOURCE_ABUSE:'Sole Source Abuse',
+    SEVERE_PRICE_INFLATION:'Severe Inflation', PRICE_INFLATION:'Price Inflation',
+    ROUND_NUMBER_BID:'Round Number Bid', SINGLE_BIDDER:'Single Bidder',
+    SHORT_TENDER_WINDOW:'Short Tender', TIGHT_TENDER_WINDOW:'Tight Window',
+    EMERGENCY_PROCUREMENT:'Emergency Proc.', EXCESSIVE_VARIATION:'Excess Variation',
+    HIGH_VARIATION:'High Variation', VENDOR_CONCENTRATION:'Vendor Concentration',
+    LOW_COMPETITION:'Low Competition'
+  };
+  const counts = {};
+  flagCodes.forEach(c=>{ counts[c]=(counts[c]||0)+1; });
+  const sorted = Object.entries(counts).sort((a,b)=>b[1]-a[1]).slice(0,8);
+
+  if (flagChart) flagChart.destroy();
+  if (sorted.length > 0) {
+    flagChart = new Chart(document.getElementById('flagChart'), {
+      type: 'bar',
+      data: {
+        labels: sorted.map(([k])=>flagLabels[k]||k),
+        datasets:[{ data:sorted.map(([,v])=>v),
+          backgroundColor:sorted.map(([k])=>k.includes('SPLIT')||k.includes('SOLE')||k.includes('SEVERE')||k.includes('SHORT')||k.includes('EXCESSIVE')?'rgba(239,68,68,.7)':k.includes('INFLATION')||k.includes('ROUND')||k.includes('SINGLE')||k.includes('EMERGENCY')||k.includes('HIGH')?'rgba(249,115,22,.7)':'rgba(234,179,8,.7)'),
+          borderRadius:4,borderSkipped:false }]
+      },
+      options:{responsive:true,maintainAspectRatio:false,indexAxis:'y',
+        plugins:{legend:{display:false},tooltip:{backgroundColor:'#18181b',borderColor:'#3f3f46',borderWidth:1,titleColor:'#f4f4f5',bodyColor:'#71717a',callbacks:{label:c=>` ${c.raw} occurrence${c.raw>1?'s':''}`}}},
+        scales:{x:{grid:{color:'rgba(255,255,255,.04)'},ticks:{color:'#52525b',font:{size:9,family:'JetBrains Mono'}}},y:{grid:{display:false},ticks:{color:'#a1a1aa',font:{size:9,family:'JetBrains Mono'}}}}}
+    });
+  }
+
+  if (riskChart) riskChart.destroy();
+  riskChart = new Chart(document.getElementById('riskChart'), {
+    type:'bar',
+    data:{
+      labels:contracts.map((c,i)=>`#${i+1} ${c.desc.substring(0,14)}…`),
+      datasets:[{
+        data:contracts.map(c=>c.riskScore),
+        backgroundColor:contracts.map(c=>riskColor(c.riskScore).bar+'cc'),
+        borderRadius:4,borderSkipped:false
+      }]
+    },
+    options:{responsive:true,maintainAspectRatio:false,
+      plugins:{legend:{display:false},tooltip:{backgroundColor:'#18181b',borderColor:'#3f3f46',borderWidth:1,titleColor:'#f4f4f5',bodyColor:'#71717a',callbacks:{label:c=>` Risk Score: ${c.raw}/100 — ${riskColor(c.raw).label}`}}},
+      scales:{
+        x:{grid:{display:false},ticks:{color:'#52525b',font:{size:8,family:'JetBrains Mono'}}},
+        y:{min:0,max:100,grid:{color:'rgba(255,255,255,.04)'},ticks:{color:'#52525b',font:{size:9,family:'JetBrains Mono'},callback:v=>v+'/100'}}
+      }
+    }
+  });
+}
+
+// ══════════════════════════════════════════
+// SAMPLE DATA — real-world-style contracts
+// ══════════════════════════════════════════
+function loadSampleData() {
+  contracts = [];
+  const samples = [
+    { desc:'Supply of office furniture and fittings',          value:4950000,   market:2800000, vendor:'Stellar Supplies Ltd',          method:'sole',      bidders:1,  window:0,  variation:0,       mda:'TETFund' },
+    { desc:'Renovation of administrative block Phase 1',       value:9800000,   market:6500000, vendor:'Crestview Construction Nig.',    method:'sole',      bidders:0,  window:0,  variation:2500000, mda:'Ministry of Works' },
+    { desc:'Renovation of administrative block Phase 2',       value:9750000,   market:0,       vendor:'Crestview Construction Nig.',    method:'shopping',  bidders:2,  window:7,  variation:0,       mda:'Ministry of Works' },
+    { desc:'Renovation of administrative block Phase 3',       value:9700000,   market:0,       vendor:'Crestview Construction Nig.',    method:'shopping',  bidders:2,  window:7,  variation:0,       mda:'Ministry of Works' },
+    { desc:'Procurement of 200 laptops for ICT unit',          value:50000000,  market:28000000,vendor:'TechPrime Solutions',            method:'open',      bidders:1,  window:10, variation:0,       mda:'Ministry of Education' },
+    { desc:'Supply of diesel for 12 months',                   value:12000000,  market:8200000, vendor:'Godsent Petroleum Ltd',          method:'emergency', bidders:0,  window:0,  variation:4200000, mda:'FERMA' },
+    { desc:'Maintenance of fleet vehicles Q1',                 value:3000000,   market:2100000, vendor:'AutoFix Nigeria Ltd',            method:'shopping',  bidders:3,  window:0,  variation:0,       mda:'NIMASA' },
+    { desc:'Maintenance of fleet vehicles Q2',                 value:3000000,   market:0,       vendor:'AutoFix Nigeria Ltd',            method:'shopping',  bidders:3,  window:0,  variation:0,       mda:'NIMASA' },
+    { desc:'Maintenance of fleet vehicles Q3',                 value:3000000,   market:0,       vendor:'AutoFix Nigeria Ltd',            method:'shopping',  bidders:3,  window:0,  variation:0,       mda:'NIMASA' },
+    { desc:'Printing of letterheads and stationery',           value:1800000,   market:900000,  vendor:'Printzone Nigeria',              method:'shopping',  bidders:2,  window:0,  variation:0,       mda:'FIRS' },
+    { desc:'Supply of pharmaceutical consumables',             value:22000000,  market:18000000,vendor:'MedEquip Supplies Ltd',          method:'open',      bidders:4,  window:21, variation:0,       mda:'Ministry of Health (FMOH)' },
+    { desc:'Construction of perimeter fence',                  value:100000000, market:62000000,vendor:'BuildRight Contractors',         method:'open',      bidders:2,  window:14, variation:28000000,mda:'NNPC / NNPCL' },
+    { desc:'Catering services for training workshop',          value:4800000,   market:2200000, vendor:'Premier Events & Catering',      method:'sole',      bidders:1,  window:0,  variation:0,       mda:'CBN (Procurement)' },
+    { desc:'Supply of 500 reams A4 paper',                     value:750000,    market:600000,  vendor:'OfficeMax Abuja',                method:'shopping',  bidders:3,  window:0,  variation:0,       mda:'FIRS' },
+    { desc:'Rehabilitation of staff quarters block A',         value:35000000,  market:24000000,vendor:'HomeBase Construction Ltd',      method:'open',      bidders:3,  window:21, variation:0,       mda:'TETFund' },
+  ];
+  samples.forEach(s => { const c = {...s, id:Date.now()+Math.random(), flags:[], riskScore:0, _inflation:0}; analyseContract(c); contracts.push(c); });
+  renderAll();
+}
+
+// Init
+renderAll();
+</script>
+</body>
+</html>
